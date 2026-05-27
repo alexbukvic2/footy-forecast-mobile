@@ -843,7 +843,7 @@ function MatchesTab({ leagueId, currentUserId }: { leagueId: string; currentUser
                 <ActivityIndicator color="#D86B3D" />
               ) : (
                 <Text className="font-mono uppercase text-[11px] tracking-[0.18em]" tone="brand">
-                  {hasNextPage ? 'Show more' : 'No older matches'}
+                  {hasNextPage ? 'Show older' : 'No older matches'}
                 </Text>
               )}
             </Pressable>

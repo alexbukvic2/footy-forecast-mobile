@@ -17,6 +17,7 @@ import {
   COGNITO_REDIRECT_URI,
 } from '../../auth/config';
 import type { StoredSession } from '../../auth/storage';
+import { storePkceVerifier } from '../../auth/storage';
 
 // Required by expo-auth-session on iOS to close the browser after the redirect.
 WebBrowser.maybeCompleteAuthSession();
@@ -243,6 +244,9 @@ export default function SignInScreen() {
   async function handleContinueWithGoogle() {
     setError(null);
     try {
+      if (request?.codeVerifier) {
+        await storePkceVerifier(request.codeVerifier);
+      }
       await promptAsync();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
