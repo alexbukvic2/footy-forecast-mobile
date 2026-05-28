@@ -111,6 +111,7 @@ export function DialPicker({ value, onChange, disabled = false }: DialPickerProp
         decelerationRate="fast"
         scrollEnabled={!disabled}
         scrollEventThrottle={16}
+        nestedScrollEnabled
         onLayout={handleLayout}
         onScrollBeginDrag={handleScrollBeginDrag}
         onScroll={handleScroll}
