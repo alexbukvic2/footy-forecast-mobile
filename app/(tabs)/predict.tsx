@@ -5,7 +5,7 @@ import { OutrightsTab } from '@/components/OutrightsTab';
 import { Text } from '@/components/ui';
 import { useFixtures, useUpsertPrediction } from '@/hooks/useFixtures';
 import { useOutrightsComplete } from '@/hooks/useOutrights';
-import { LinearGradient } from 'expo-linear-gradient';
+import { WarmTopGlow } from '@/components/WarmTopGlow';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, SectionList, View } from 'react-native';
@@ -51,17 +51,6 @@ function groupByDay(
 
 // ─── Brand atoms ─────────────────────────────────────────────────────────────
 
-function WarmTopGlow() {
-  return (
-    <LinearGradient
-      colors={['rgba(216,107,61,0.18)', 'rgba(216,107,61,0)']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 380 }}
-      pointerEvents="none"
-    />
-  );
-}
 
 // ─── Segmented control ────────────────────────────────────────────────────────
 
@@ -347,7 +336,7 @@ export default function PredictScreen() {
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
-      <WarmTopGlow />
+      <WarmTopGlow height={380} />
 
       <View className="px-6 pt-9">
         <Text variant="eyebrow">PREDICT</Text>

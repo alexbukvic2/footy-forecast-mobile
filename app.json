@@ -21,7 +21,8 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.footyforecastmobile"
+      "package": "com.anonymous.footyforecastmobile",
+      "usesCleartextTraffic": true
     },
     "web": {
       "output": "static",

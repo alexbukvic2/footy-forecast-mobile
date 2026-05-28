@@ -1,3 +1,4 @@
+import { View, ActivityIndicator } from 'react-native';
 import { Tabs, Redirect } from 'expo-router';
 import { TabBar } from '@/components/TabBar';
 import { useLeagues } from '@/hooks/useLeagues';
@@ -5,7 +6,13 @@ import { useLeagues } from '@/hooks/useLeagues';
 export default function TabsLayout() {
   const { data: leagues, isPending, isFetching } = useLeagues();
 
-  if (isPending) return null;
+  if (isPending) {
+    return (
+      <View className="flex-1 bg-bg items-center justify-center">
+        <ActivityIndicator color="#D86B3D" />
+      </View>
+    );
+  }
 
   if (!isFetching && (leagues?.length ?? 0) === 0) {
     return <Redirect href="/(leagues)" />;

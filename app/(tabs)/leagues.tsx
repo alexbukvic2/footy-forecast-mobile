@@ -9,7 +9,7 @@ import {
   useLeagueScorePredictions,
   useLeaveLeague,
 } from '@/hooks/useLeagues';
-import { LinearGradient } from 'expo-linear-gradient';
+import { WarmTopGlow } from '@/components/WarmTopGlow';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ChevronDown, ChevronUp, Hash, LogOut, Plus, Share2, Trash2 } from 'lucide-react-native';
@@ -63,17 +63,6 @@ const BREAKDOWN_COLUMNS: ColumnDef[] = [
 
 // ─── Brand atoms ──────────────────────────────────────────────────────────────
 
-function WarmTopGlow() {
-  return (
-    <LinearGradient
-      colors={['rgba(216,107,61,0.18)', 'rgba(216,107,61,0)']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 380 }}
-      pointerEvents="none"
-    />
-  );
-}
 
 function formatDateLabel(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', {
@@ -950,7 +939,7 @@ export default function LeagueScreen() {
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
-      <WarmTopGlow />
+      <WarmTopGlow height={380} />
 
       {/* Header */}
       <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 }}>

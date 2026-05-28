@@ -42,13 +42,24 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  const method = init.method ?? 'GET';
+  const url = `${API_BASE_URL}${path}`;
+  console.log(`[API] ${method} ${url}`);
+
   const token = await getIdToken();
 
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers });
+  } catch (e) {
+    console.log(`[API] ${method} ${url} → network error:`, e);
+    throw e;
+  }
+  console.log(`[API] ${method} ${url} → ${res.status}`);
 
   if (res.status === 401 && token) {
     // Attempt one token refresh then retry
@@ -65,7 +76,8 @@ export async function apiFetch<T>(
       }
 
       headers.set('Authorization', `Bearer ${newToken}`);
-      const retried = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+      const retried = await fetch(url, { ...init, headers });
+      console.log(`[API] ${method} ${url} (retry) → ${retried.status}`);
       if (!retried.ok) {
         if (retried.status === 401) {
           await clearTokens();

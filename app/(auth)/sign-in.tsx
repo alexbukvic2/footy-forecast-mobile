@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
+import { WarmTopGlow } from '@/components/WarmTopGlow';
 import Svg, { Path } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import * as AuthSession from 'expo-auth-session';
@@ -153,17 +153,6 @@ function ConcentricBadge() {
   );
 }
 
-function WarmTopGlow() {
-  return (
-    <LinearGradient
-      colors={['rgba(216,107,61,0.18)', 'rgba(216,107,61,0)']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 420 }}
-      pointerEvents="none"
-    />
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Screen
