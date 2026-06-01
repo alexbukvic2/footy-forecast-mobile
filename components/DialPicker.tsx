@@ -6,11 +6,12 @@ import { Text } from '@/components/ui';
 const ITEM_H = 44;
 const DIAL_W = 52;
 
-// Data: [null, 0, 1, ..., 99]
+// Data: [null, 0, 1, ..., 20]
 // null → index 0 → offset 0
 // n    → index n+1 → offset (n+1) * ITEM_H
 type DialValue = number | null;
-const DIAL_DATA: DialValue[] = [null, ...Array.from({ length: 100 }, (_, i) => i)];
+const MAX_GOALS = 20;
+const DIAL_DATA: DialValue[] = [null, ...Array.from({ length: MAX_GOALS + 1 }, (_, i) => i)];
 
 function valueToOffset(v: number | null): number {
   return (v === null ? 0 : v + 1) * ITEM_H;
@@ -19,7 +20,7 @@ function valueToOffset(v: number | null): number {
 function offsetToValue(offsetY: number): number | null {
   const idx = Math.round(offsetY / ITEM_H);
   if (idx <= 0) return null;
-  if (idx > 100) return 99;
+  if (idx > MAX_GOALS) return MAX_GOALS;
   return idx - 1;
 }
 

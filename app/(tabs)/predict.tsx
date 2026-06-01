@@ -349,11 +349,20 @@ export default function PredictScreen() {
         outrightsComplete={outrightsComplete}
       />
 
-      {activeTab === 'matches' ? (
-        <MatchesTab bottomPadding={tabBarClearance} />
-      ) : (
-        <OutrightsTab bottomPadding={tabBarClearance} />
-      )}
+      <View style={{ flex: 1, position: 'relative' }}>
+        <View
+          pointerEvents={activeTab === 'matches' ? 'auto' : 'none'}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'matches' ? 1 : 0 }}
+        >
+          <MatchesTab bottomPadding={tabBarClearance} />
+        </View>
+        <View
+          pointerEvents={activeTab === 'outrights' ? 'auto' : 'none'}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'outrights' ? 1 : 0 }}
+        >
+          <OutrightsTab bottomPadding={tabBarClearance} />
+        </View>
+      </View>
     </SafeAreaView>
   );
 }

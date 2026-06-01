@@ -50,12 +50,38 @@ export function usePlayerPredictions() {
 export function useBulkUpsertTeamPredictions() {
   const tournamentId = useTournamentId();
   const qc = useQueryClient();
+  const queryKey = ['teamPredictions', tournamentId] as const;
   return useMutation({
     mutationFn: (items: BulkTeamPredictionItem[]) =>
       bulkUpsertTeamPredictions(tournamentId!, items),
+    onMutate: async (items) => {
+      await qc.cancelQueries({ queryKey });
+      const prev = qc.getQueryData<TeamPredictionsListResponse>(queryKey);
+      qc.setQueryData<TeamPredictionsListResponse>(queryKey, (old) => {
+        if (!old) return old;
+        const predictions = [...old.predictions];
+        for (const item of items) {
+          const group = item.group_letter ?? undefined;
+          const matching = predictions
+            .map((p, i) => ({ p, i }))
+            .filter(({ p }) => p.category === item.category && p.group === group);
+          const hit = matching[item.slot_index];
+          if (hit !== undefined) {
+            predictions[hit.i] = { ...hit.p, team_id: item.team_id ?? null };
+          } else {
+            predictions.push({ category: item.category, group, team_id: item.team_id ?? null });
+          }
+        }
+        return { ...old, predictions };
+      });
+      return { prev };
+    },
+    onError: (_err, _items, ctx) => {
+      if (ctx?.prev !== undefined) qc.setQueryData(queryKey, ctx.prev);
+    },
     onSuccess: (predictions) => {
       qc.setQueryData<TeamPredictionsListResponse>(
-        ['teamPredictions', tournamentId],
+        queryKey,
         (prev) => ({ locked: prev?.locked ?? false, predictions }),
       );
     },
@@ -65,12 +91,37 @@ export function useBulkUpsertTeamPredictions() {
 export function useBulkUpsertPlayerPredictions() {
   const tournamentId = useTournamentId();
   const qc = useQueryClient();
+  const queryKey = ['playerPredictions', tournamentId] as const;
   return useMutation({
     mutationFn: (items: BulkPlayerPredictionItem[]) =>
       bulkUpsertPlayerPredictions(tournamentId!, items),
+    onMutate: async (items) => {
+      await qc.cancelQueries({ queryKey });
+      const prev = qc.getQueryData<PlayerPredictionsListResponse>(queryKey);
+      qc.setQueryData<PlayerPredictionsListResponse>(queryKey, (old) => {
+        if (!old) return old;
+        const predictions = [...old.predictions];
+        for (const item of items) {
+          const group = item.group_letter ?? undefined;
+          const idx = predictions.findIndex(
+            (p) => p.category === item.category && p.group === group,
+          );
+          if (idx >= 0) {
+            predictions[idx] = { ...predictions[idx]!, player_id: item.player_id ?? null };
+          } else {
+            predictions.push({ category: item.category, group, player_id: item.player_id ?? null });
+          }
+        }
+        return { ...old, predictions };
+      });
+      return { prev };
+    },
+    onError: (_err, _items, ctx) => {
+      if (ctx?.prev !== undefined) qc.setQueryData(queryKey, ctx.prev);
+    },
     onSuccess: (predictions) => {
       qc.setQueryData<PlayerPredictionsListResponse>(
-        ['playerPredictions', tournamentId],
+        queryKey,
         (prev) => ({ locked: prev?.locked ?? false, predictions }),
       );
     },

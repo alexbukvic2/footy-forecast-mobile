@@ -1744,9 +1744,9 @@ function GroupPredictionsTable({
       >
         {(
           [
+            { label: 'W', legend: 'group winner' },
             { label: 'KO1', legend: '1st qualifier' },
             { label: 'KO2', legend: '2nd qualifier' },
-            { label: 'W', legend: 'group winner' },
             { label: 'TS', legend: 'top scorer' },
           ] as const
         ).map(({ label, legend }) => (
@@ -2061,7 +2061,7 @@ function OutrightsTab({
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function LeagueScreen() {
-  const { data: leagues } = useLeagues();
+  const { data: leagues, isPending: leaguesPending } = useLeagues();
   const { data: currentUser } = useCurrentUser();
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<LeagueTab>('leaderboard');
@@ -2130,7 +2130,9 @@ export default function LeagueScreen() {
       {/* Header */}
       <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 }}>
         <Text variant="eyebrow" style={{ marginBottom: 8 }}>League</Text>
-        {leagueList.length > 0 ? (
+        {leaguesPending ? (
+          <ActivityIndicator color="#D86B3D" style={{ alignSelf: 'flex-start' }} />
+        ) : leagueList.length > 0 ? (
           <LeaguePicker
             selectedId={resolvedLeagueId}
             onSelect={setSelectedLeagueId}
