@@ -246,6 +246,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tournaments/{tournamentId}/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recorded tournament outcomes */
+        get: operations["listTournamentOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tournaments/{tournamentId}/predictions/players": {
         parameters: {
             query?: never;
@@ -306,7 +323,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List knockout/outright predictions for all league members (after lock) */
+        /** List semifinalist and winner predictions for all league members (after lock) */
         get: operations["listLeaguePlayoffPredictions"];
         put?: never;
         post?: never;
@@ -1052,6 +1069,33 @@ export interface components {
             points: number;
             played: number;
         };
+        PlayerOutcome: {
+            /** Format: uuid */
+            id: string;
+            category: string;
+            /** Format: uuid */
+            player_id: string;
+            player_name: string;
+            /** Format: uuid */
+            team_id: string;
+            team_name: string;
+            /** Format: date-time */
+            recorded_at: string;
+        };
+        TeamOutcome: {
+            /** Format: uuid */
+            id: string;
+            category: string;
+            /** Format: uuid */
+            team_id: string;
+            team_name: string;
+            /** Format: date-time */
+            recorded_at: string;
+        };
+        TournamentOutcomes: {
+            player_outcomes: components["schemas"]["PlayerOutcome"][];
+            team_outcomes: components["schemas"]["TeamOutcome"][];
+        };
         LeagueTeamCategoryPredictions: {
             category: components["schemas"]["TeamHandicapCategory"];
             /** @description Group letter (e.g. "A"). Present for group-scoped categories. */
@@ -1066,11 +1110,13 @@ export interface components {
             group?: string;
             predictions: components["schemas"]["LeagueMemberPlayerPick"][];
         };
+        /** @description Group-stage predictions for all league members in a given group. team_predictions contains group_winner (slot 0) and playoff (slots 0-2) categories for the group. player_predictions contains group_top_scorer for the group. */
         LeagueGroupPredictions: {
             group: string;
             team_predictions: components["schemas"]["LeagueTeamCategoryPredictions"][];
             player_predictions: components["schemas"]["LeaguePlayerCategoryPredictions"][];
         };
+        /** @description Knockout/outright predictions for all league members. team_predictions contains semifinalist (slots 0-3) and winner (slot 0) categories only. player_predictions contains total_top_scorer. */
         LeaguePlayoffPredictions: {
             team_predictions: components["schemas"]["LeagueTeamCategoryPredictions"][];
             player_predictions: components["schemas"]["LeaguePlayerCategoryPredictions"][];
@@ -2067,6 +2113,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TournamentGroupTableEntry"][];
+                };
+            };
+            /** @description Invalid tournament ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tournament not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTournamentOutcomes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournamentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All recorded player and team outcomes for the tournament */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentOutcomes"];
                 };
             };
             /** @description Invalid tournament ID */

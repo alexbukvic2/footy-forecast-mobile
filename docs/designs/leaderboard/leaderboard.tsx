@@ -219,7 +219,7 @@ function HeaderRow() {
           </Text>
         </View>
       ))}
-      <View style={{ width: COLS.pts }} className="items-end pr-1">
+      <View style={{ width: COLS.pts }} className="items-center pr-1">
         <Text className="font-mono text-[9px] uppercase text-brand-500 tracking-widest">
           PTS
         </Text>
@@ -286,7 +286,7 @@ function PlayerRow({
       ))}
 
       {/* PTS */}
-      <View style={{ width: COLS.pts }} className="items-end pr-1">
+      <View style={{ width: COLS.pts }} className="items-center pr-1">
         <Text
           className={`font-mono text-[14px] ${isYou ? 'text-brand-400 font-semibold' : 'text-ink font-medium'}`}
           tabular

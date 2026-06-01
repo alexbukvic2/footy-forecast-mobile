@@ -217,7 +217,7 @@ function SuccessView({ league }: { league: League }) {
           className="w-full h-14 rounded-pill bg-brand-500 items-center justify-center"
           style={{ shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 18, elevation: 6 }}
         >
-          <Text className="font-semibold text-[15px] text-ink-invert">{"Go to my leagues"}</Text>
+          <Text className="font-semibold text-[15px] text-ink-invert">{"Go to leaderboard"}</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -280,7 +280,7 @@ export default function CreateScreen() {
             {"Give it a\nname."}
           </Text>
           <Text className="mt-3 text-[14px] leading-relaxed text-ink-muted max-w-[300px]">
-            Something your friends will recognize. You cannot rename it later.
+            Something your friends will recognize.{"\n"}You cannot rename it later.
           </Text>
 
           {/* Tournament picker */}
