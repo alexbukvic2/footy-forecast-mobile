@@ -2,12 +2,16 @@ import {
   createLeague,
   deleteLeague,
   getLeague,
+  getLeagueGroupPredictions,
   getLeagueLeaderboard,
+  getLeaguePlayoffPredictions,
   getLeagueScorePredictions,
   joinLeague,
   leaveLeague,
   listLeagues,
   type LeagueFixtureViewResponse,
+  type LeagueGroupPredictions,
+  type LeaguePlayoffPredictions,
 } from '@/api/leagues';
 import type { components } from '@/types/api';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type UseQueryOptions } from '@tanstack/react-query';
@@ -119,5 +123,21 @@ export function useLeagueScorePredictions(leagueId: string) {
   });
 }
 
-export type { LeaderboardEntry, LeagueDetail, LeagueFixtureViewResponse, LeagueListItem };
+export function useLeagueGroupPredictions(leagueId: string, group: string) {
+  return useQuery({
+    queryKey: ['leagues', leagueId, 'group-predictions', group],
+    queryFn: () => getLeagueGroupPredictions(leagueId, group),
+    enabled: leagueId !== '' && group !== '',
+  });
+}
+
+export function useLeaguePlayoffPredictions(leagueId: string) {
+  return useQuery({
+    queryKey: ['leagues', leagueId, 'playoff-predictions'],
+    queryFn: () => getLeaguePlayoffPredictions(leagueId),
+    enabled: leagueId !== '',
+  });
+}
+
+export type { LeaderboardEntry, LeagueDetail, LeagueFixtureViewResponse, LeagueGroupPredictions, LeagueListItem, LeaguePlayoffPredictions };
 

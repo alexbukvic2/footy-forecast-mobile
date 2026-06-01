@@ -1,7 +1,7 @@
 import { useSession } from '@/auth/session';
 import { Button, Text } from '@/components/ui';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { LinearGradient } from 'expo-linear-gradient';
+import { WarmTopGlow } from '@/components/WarmTopGlow';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
@@ -9,17 +9,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // ─── Brand atoms ──────────────────────────────────────────────────────────────
 
-function WarmTopGlow() {
-  return (
-    <LinearGradient
-      colors={['rgba(216,107,61,0.18)', 'rgba(216,107,61,0)']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 420 }}
-      pointerEvents="none"
-    />
-  );
-}
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 

@@ -46,3 +46,17 @@ export async function clearTokens(): Promise<void> {
     Object.values(KEYS).map((key) => SecureStore.deleteItemAsync(key)),
   );
 }
+
+const PKCE_KEY = 'ff_pkce_verifier';
+
+export async function storePkceVerifier(verifier: string): Promise<void> {
+  await SecureStore.setItemAsync(PKCE_KEY, verifier);
+}
+
+export async function getPkceVerifier(): Promise<string | null> {
+  return SecureStore.getItemAsync(PKCE_KEY);
+}
+
+export async function clearPkceVerifier(): Promise<void> {
+  await SecureStore.deleteItemAsync(PKCE_KEY);
+}

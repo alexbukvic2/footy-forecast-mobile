@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
+import { WarmTopGlow } from '@/components/WarmTopGlow';
 import { router } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import type { components } from '@/types/api';
@@ -25,17 +25,6 @@ type League = components['schemas']['League'];
 
 // ─── Brand atoms ────────────────────────────────────────────────────────────
 
-function WarmTopGlow() {
-  return (
-    <LinearGradient
-      colors={['rgba(216,107,61,0.18)', 'rgba(216,107,61,0)']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 420 }}
-      pointerEvents="none"
-    />
-  );
-}
 
 function Wordmark() {
   return (
@@ -228,7 +217,7 @@ function SuccessView({ league }: { league: League }) {
           className="w-full h-14 rounded-pill bg-brand-500 items-center justify-center"
           style={{ shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 18, elevation: 6 }}
         >
-          <Text className="font-semibold text-[15px] text-ink-invert">{"Go to my leagues"}</Text>
+          <Text className="font-semibold text-[15px] text-ink-invert">{"Go to leaderboard"}</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -291,7 +280,7 @@ export default function CreateScreen() {
             {"Give it a\nname."}
           </Text>
           <Text className="mt-3 text-[14px] leading-relaxed text-ink-muted max-w-[300px]">
-            Something your friends will recognize. You cannot rename it later.
+            Something your friends will recognize.{"\n"}You cannot rename it later.
           </Text>
 
           {/* Tournament picker */}

@@ -1,6 +1,8 @@
 import type { components } from '@/types/api';
 import { apiFetch } from './client';
 
+export type LeagueGroupPredictions = components['schemas']['LeagueGroupPredictions'];
+
 type LeagueLeaderboardResponse = components['schemas']['LeagueLeaderboardResponse'];
 
 type League = components['schemas']['League'];
@@ -67,6 +69,21 @@ export async function getLeagueScorePredictions(
     : `/leagues/${leagueId}/predictions?${qs}`;
 
   return apiFetch<LeagueFixtureViewResponse[]>(path);
+}
+
+export async function getLeagueGroupPredictions(
+  leagueId: string,
+  group: string,
+): Promise<LeagueGroupPredictions> {
+  return apiFetch<LeagueGroupPredictions>(
+    `/leagues/${leagueId}/predictions/groups?group=${encodeURIComponent(group)}`,
+  );
+}
+
+export type LeaguePlayoffPredictions = components['schemas']['LeaguePlayoffPredictions'];
+
+export async function getLeaguePlayoffPredictions(leagueId: string): Promise<LeaguePlayoffPredictions> {
+  return apiFetch<LeaguePlayoffPredictions>(`/leagues/${leagueId}/predictions/playoff`);
 }
 
 export type { LeagueFixtureViewResponse };

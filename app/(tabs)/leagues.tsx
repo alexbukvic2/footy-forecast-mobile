@@ -1,21 +1,33 @@
 import { ApiError } from '@/api/client';
 import { Button, Text } from '@/components/ui';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import type { LeaderboardEntry, LeagueFixtureViewResponse } from '@/hooks/useLeagues';
 import {
   useDeleteLeague,
+  useLeagueGroupPredictions,
   useLeagueLeaderboard,
+  useLeaguePlayoffPredictions,
   useLeagues,
   useLeagueScorePredictions,
   useLeaveLeague,
+  type LeaderboardEntry,
+  type LeagueFixtureViewResponse,
+  type LeagueGroupPredictions,
+  type LeaguePlayoffPredictions,
 } from '@/hooks/useLeagues';
-import { LinearGradient } from 'expo-linear-gradient';
+import {
+  useGroupTable,
+  useTournamentOutcomes,
+  type PlayerOutcome,
+  type TournamentGroupTableEntry,
+} from '@/hooks/useTournaments';
+import { WarmTopGlow } from '@/components/WarmTopGlow';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ChevronDown, ChevronUp, Hash, LogOut, Plus, Share2, Trash2 } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hash, LogOut, Plus, Share2, Trash2 } from 'lucide-react-native';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Modal,
   Pressable,
   ScrollView,
@@ -29,6 +41,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type LeagueTab = 'leaderboard' | 'matches' | 'outrights';
+type OutrightsSubTab = 'groups' | 'playoffs';
 
 interface ColumnDef {
   key: keyof LeaderboardEntry['points_breakdown'];
@@ -42,12 +55,39 @@ interface LeagueItem {
   code: string;
   isAdmin: boolean;
   members: number;
+  tournamentId: string;
+}
+
+interface GroupPredictionRow {
+  user_id: string;
+  display_name: string;
+  ko1: { name: string | null; pts: number | null };
+  ko2: { name: string | null; pts: number | null };
+  w: { name: string | null; pts: number | null };
+  top_scorer: { name: string | null; pts: number | null };
 }
 
 interface DaySection {
   title: string;
   data: LeagueFixtureViewResponse[];
 }
+
+interface PlayoffPick {
+  name: string | null;
+  pts: number | null;
+}
+
+interface PlayoffPredictionRow {
+  user_id: string;
+  display_name: string;
+  sf: { picks: PlayoffPick[]; totalPts: number | null };
+  gb: PlayoffPick;
+  ch: PlayoffPick;
+  total: number;
+}
+
+type PlayoffSortKey = 'player' | 'sf' | 'gb' | 'ch' | 'pts';
+type PlayoffSortDir = 'asc' | 'desc';
 
 // ─── Column config ────────────────────────────────────────────────────────────
 
@@ -63,17 +103,6 @@ const BREAKDOWN_COLUMNS: ColumnDef[] = [
 
 // ─── Brand atoms ──────────────────────────────────────────────────────────────
 
-function WarmTopGlow() {
-  return (
-    <LinearGradient
-      colors={['rgba(216,107,61,0.18)', 'rgba(216,107,61,0)']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 380 }}
-      pointerEvents="none"
-    />
-  );
-}
 
 function formatDateLabel(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', {
@@ -415,6 +444,8 @@ function SegmentedControl({
 
 // ─── Leaderboard table ────────────────────────────────────────────────────────
 
+type LeaderboardSortKey = 'player' | 'total_points' | ColumnDef['key'];
+
 function LeaderboardTable({
   entries,
   currentUserId,
@@ -423,16 +454,36 @@ function LeaderboardTable({
   currentUserId: string | undefined;
 }) {
   const { width: screenWidth } = useWindowDimensions();
+  const [sortKey, setSortKey] = useState<LeaderboardSortKey>('total_points');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
-  const visibleColumns = useMemo<ColumnDef[]>(() => {
-    return BREAKDOWN_COLUMNS.filter((col) =>
-      entries.some((e) => (e.points_breakdown[col.key] ?? 0) > 0),
-    );
-  }, [entries]);
+  function handleSort(key: LeaderboardSortKey) {
+    if (key === sortKey) {
+      setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  }
+
+  const visibleColumns = BREAKDOWN_COLUMNS;
+
+  const sortedEntries = useMemo(() => {
+    return [...entries].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'player') {
+        cmp = a.display_name.localeCompare(b.display_name);
+      } else if (sortKey === 'total_points') {
+        cmp = a.total_points - b.total_points;
+      } else {
+        cmp = (a.points_breakdown[sortKey] ?? 0) - (b.points_breakdown[sortKey] ?? 0);
+      }
+      return sortDir === 'desc' ? -cmp : cmp;
+    });
+  }, [entries, sortKey, sortDir]);
 
   const legendItems = useMemo(() => {
-    const shown = [...visibleColumns, { label: 'PTS', legend: 'total points' }];
-    return shown;
+    return [...visibleColumns, { label: 'PTS', legend: 'total points' }];
   }, [visibleColumns]);
 
   const RANK_W = 20;
@@ -452,6 +503,12 @@ function LeaderboardTable({
     (columnCount - 1) * GRID_GAP +
     horizontalPadding * 2;
   const NAME_W = Math.max(68, tableWidth - reservedWidth);
+
+  const SortIcon = sortDir === 'desc' ? ChevronDown : ChevronUp;
+
+  function colColor(key: LeaderboardSortKey) {
+    return sortKey === key ? '#D86B3D' : 'rgba(245,232,210,0.4)';
+  }
 
   return (
     <View style={{ flex: 1, marginHorizontal: 20 }}>
@@ -474,29 +531,32 @@ function LeaderboardTable({
               #
             </Text>
           </View>
-          <View style={{ width: NAME_W }}>
-            <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.4)', fontFamily: 'monospace', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+          <Pressable onPress={() => handleSort('player')} hitSlop={8} style={{ width: NAME_W, flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <Text style={{ fontSize: 9, color: colColor('player'), fontFamily: 'monospace', textTransform: 'uppercase', letterSpacing: 0.8, fontWeight: sortKey === 'player' ? '700' : '400' }}>
               PLAYER
             </Text>
-          </View>
+            {sortKey === 'player' && <SortIcon size={8} color="#D86B3D" strokeWidth={2.5} />}
+          </Pressable>
           {visibleColumns.map((col) => (
-            <View key={col.key} style={{ width: STAT_W, alignItems: 'center' }}>
-              <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.4)', fontFamily: 'monospace', textTransform: 'uppercase' }}>
+            <Pressable key={col.key} onPress={() => handleSort(col.key)} hitSlop={8} style={{ width: STAT_W, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+              <Text style={{ fontSize: 9, color: colColor(col.key), fontFamily: 'monospace', textTransform: 'uppercase', fontWeight: sortKey === col.key ? '700' : '400' }}>
                 {col.label}
               </Text>
-            </View>
+              {sortKey === col.key && <SortIcon size={8} color="#D86B3D" strokeWidth={2.5} />}
+            </Pressable>
           ))}
-          <View style={{ width: PTS_W, alignItems: 'flex-end' }}>
-            <Text style={{ fontSize: 9, color: '#D86B3D', fontFamily: 'monospace', textTransform: 'uppercase', fontWeight: '700', letterSpacing: 0.8 }}>
+          <Pressable onPress={() => handleSort('total_points')} hitSlop={8} style={{ width: PTS_W, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+            <Text style={{ fontSize: 9, color: colColor('total_points'), fontFamily: 'monospace', textTransform: 'uppercase', fontWeight: '700', letterSpacing: 0.8 }}>
               PTS
             </Text>
-          </View>
+            {sortKey === 'total_points' && <SortIcon size={8} color="#D86B3D" strokeWidth={2.5} />}
+          </Pressable>
         </View>
 
         {/* Rows */}
-        {entries.map((entry, idx) => {
+        {sortedEntries.map((entry, idx) => {
           const isMe = entry.user_id === currentUserId;
-          const isLast = idx === entries.length - 1;
+          const isLast = idx === sortedEntries.length - 1;
           return (
             <View
               key={entry.user_id}
@@ -554,7 +614,7 @@ function LeaderboardTable({
                 </View>
               ))}
 
-              <View style={{ width: PTS_W, alignItems: 'flex-end' }}>
+              <View style={{ width: PTS_W, alignItems: 'center' }}>
                 <Text
                   style={{
                     fontSize: 14,
@@ -843,7 +903,7 @@ function MatchesTab({ leagueId, currentUserId }: { leagueId: string; currentUser
                 <ActivityIndicator color="#D86B3D" />
               ) : (
                 <Text className="font-mono uppercase text-[11px] tracking-[0.18em]" tone="brand">
-                  {hasNextPage ? 'Show more' : 'No older matches'}
+                  {hasNextPage ? 'Show older' : 'No older matches'}
                 </Text>
               )}
             </Pressable>
@@ -877,10 +937,1123 @@ function MatchesTab({ leagueId, currentUserId }: { leagueId: string; currentUser
   );
 }
 
-function PlaceholderTab({ label }: { label: string }) {
+// ─── Outrights ────────────────────────────────────────────────────────────────
+
+function pickColor(pick: PlayoffPick): string {
+  if (!pick.name) return 'rgba(245,232,210,0.2)';
+  if (pick.pts !== null && pick.pts === 0) return 'rgba(245,232,210,0.25)';
+  return '#F5E8D2';
+}
+
+function SFCell({ picks, totalPts }: { picks: PlayoffPick[]; totalPts: number | null }) {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text tone="muted">{label} — coming soon</Text>
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {picks.flatMap((pick, i) => {
+          const color = pickColor(pick);
+          const nodes = [];
+          if (i > 0) {
+            nodes.push(
+              <Text key={`sep-${i}`} style={{ fontSize: 9, color: 'rgba(245,232,210,0.18)', fontFamily: 'monospace' }}> </Text>,
+            );
+          }
+          nodes.push(
+            <Text key={`pick-${i}`} style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: '600', color, textTransform: 'uppercase' }}>
+              {pick.name ?? '–'}
+            </Text>,
+          );
+          return nodes;
+        })}
+      </View>
+      {totalPts !== null && (
+        <Text style={{ fontSize: 9, color: totalPts > 0 ? '#D86B3D' : 'rgba(245,232,210,0.25)', fontFamily: 'monospace', marginTop: 1 }}>
+          {totalPts}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function PlayoffPredCell({ pick }: { pick: PlayoffPick }) {
+  const color = pickColor(pick);
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Text style={{ fontSize: 11, fontFamily: 'monospace', fontWeight: '600', color, textTransform: 'uppercase' }}>
+        {pick.name ?? '–'}
+      </Text>
+      {pick.pts !== null && (
+        <Text style={{ fontSize: 9, color: pick.pts > 0 ? '#D86B3D' : 'rgba(245,232,210,0.25)', fontFamily: 'monospace', marginTop: 1 }}>
+          {pick.pts}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function PlayoffPredictionsTable({
+  rows,
+  currentUserId,
+}: {
+  rows: PlayoffPredictionRow[];
+  currentUserId: string | undefined;
+}) {
+  const [sortKey, setSortKey] = useState<PlayoffSortKey>('pts');
+  const [sortDir, setSortDir] = useState<PlayoffSortDir>('desc');
+
+  function handleSort(key: PlayoffSortKey) {
+    if (key === sortKey) {
+      setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  }
+
+  const sortedRows = useMemo(() => {
+    return [...rows].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case 'player': cmp = a.display_name.localeCompare(b.display_name); break;
+        case 'sf':     cmp = (a.sf.totalPts ?? 0) - (b.sf.totalPts ?? 0); break;
+        case 'gb':     cmp = (a.gb.pts ?? 0) - (b.gb.pts ?? 0); break;
+        case 'ch':     cmp = (a.ch.pts ?? 0) - (b.ch.pts ?? 0); break;
+        case 'pts':    cmp = a.total - b.total; break;
+      }
+      return sortDir === 'desc' ? -cmp : cmp;
+    });
+  }, [rows, sortKey, sortDir]);
+
+  const divider = 'rgba(245,232,210,0.07)';
+  const SF_W = 88;
+  const GB_W = 52;
+  const CH_W = 36;
+  const PTS_W = 44;
+  const GAP = 4;
+  const PAD = 10;
+
+  const SortIcon = sortDir === 'desc' ? ChevronDown : ChevronUp;
+
+  function colColor(key: PlayoffSortKey) {
+    return sortKey === key ? '#D86B3D' : 'rgba(245,232,210,0.3)';
+  }
+
+  return (
+    <View style={{ marginHorizontal: 20, marginTop: 12, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: divider }}>
+      {/* Header */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(245,232,210,0.05)', paddingHorizontal: PAD, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: divider, gap: GAP }}>
+        <Pressable onPress={() => handleSort('player')} hitSlop={8} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+          <Text style={{ fontSize: 9, fontFamily: 'monospace', textTransform: 'uppercase', letterSpacing: 0.8, color: colColor('player'), fontWeight: sortKey === 'player' ? '700' : '400' }}>Player</Text>
+          {sortKey === 'player' && <SortIcon size={8} color="#D86B3D" strokeWidth={2.5} />}
+        </Pressable>
+        {(['sf', 'gb', 'ch', 'pts'] as const).map((key) => {
+          const w = key === 'sf' ? SF_W : key === 'gb' ? GB_W : key === 'ch' ? CH_W : PTS_W;
+          const label = key.toUpperCase();
+          return (
+            <Pressable key={key} onPress={() => handleSort(key)} hitSlop={8} style={{ width: w, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+              <Text style={{ fontSize: 9, fontFamily: 'monospace', textTransform: 'uppercase', color: colColor(key), fontWeight: sortKey === key ? '700' : '400' }}>{label}</Text>
+              {sortKey === key && <SortIcon size={8} color="#D86B3D" strokeWidth={2.5} />}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Rows */}
+      {sortedRows.map((row, idx) => {
+        const isMe = row.user_id === currentUserId;
+        const isLast = idx === sortedRows.length - 1;
+        return (
+          <View
+            key={row.user_id}
+            style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: PAD, paddingVertical: 9, gap: GAP, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: divider, backgroundColor: isMe ? 'rgba(216,107,61,0.10)' : 'transparent' }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: isMe ? '#F5E8D2' : 'rgba(245,232,210,0.85)', fontWeight: isMe ? '600' : '400' }}>
+                {row.display_name}
+              </Text>
+            </View>
+            <View style={{ width: SF_W, alignItems: 'center' }}>
+              <SFCell picks={row.sf.picks} totalPts={row.sf.totalPts} />
+            </View>
+            <View style={{ width: GB_W, alignItems: 'center' }}>
+              <PlayoffPredCell pick={row.gb} />
+            </View>
+            <View style={{ width: CH_W, alignItems: 'center' }}>
+              <PlayoffPredCell pick={row.ch} />
+            </View>
+            <View style={{ width: PTS_W, alignItems: 'center' }}>
+              <Text style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: '700', color: isMe ? '#DC7B4F' : '#D86B3D' }}>
+                {row.total}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+
+      {/* Legend */}
+      <View style={{ paddingHorizontal: PAD, paddingVertical: 9, borderTopWidth: 1, borderTopColor: divider, flexDirection: 'row', flexWrap: 'wrap', gap: 8, backgroundColor: 'rgba(245,232,210,0.02)' }}>
+        {([
+          { label: 'SF', legend: 'semifinalists' },
+          { label: 'GB', legend: 'golden boot' },
+          { label: 'CH', legend: 'champion' },
+          { label: 'PTS', legend: 'total points' },
+        ] as const).map(({ label, legend }) => (
+          <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: '700', color: label === 'PTS' ? '#D86B3D' : 'rgba(245,232,210,0.45)', textTransform: 'uppercase' }}>
+              {label}
+            </Text>
+            <Text style={{ fontSize: 10, color: 'rgba(245,232,210,0.28)' }}>{legend}</Text>
+            <Text style={{ fontSize: 10, color: 'rgba(245,232,210,0.13)', marginLeft: 2 }}>·</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function PlayoffsView({
+  leagueId,
+  tournamentId,
+  currentUserId,
+}: {
+  leagueId: string;
+  tournamentId: string;
+  currentUserId: string | undefined;
+}) {
+  const resolvedTournamentId = tournamentId !== '' ? tournamentId : undefined;
+  const { data: outcomes } = useTournamentOutcomes(resolvedTournamentId);
+  const { data: playoffPredictions, isPending, isError, refetch } = useLeaguePlayoffPredictions(leagueId);
+  const insets = useSafeAreaInsets();
+
+  const semifinalists = useMemo(
+    () => outcomes?.team_outcomes.filter((o) => o.category === 'semifinalist') ?? [],
+    [outcomes],
+  );
+  const goldenBoot = useMemo(
+    () => outcomes?.player_outcomes.find((o) => o.category === 'total_top_scorer') ?? null,
+    [outcomes],
+  );
+  const champion = useMemo(
+    () => outcomes?.team_outcomes.find((o) => o.category === 'winner') ?? null,
+    [outcomes],
+  );
+  const rows = useMemo(
+    () => (playoffPredictions ? buildPlayoffRows(playoffPredictions) : []),
+    [playoffPredictions],
+  );
+
+  const divider = 'rgba(245,232,210,0.07)';
+  const cardStyle = {
+    marginHorizontal: 20,
+    marginBottom: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: divider,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(245,232,210,0.03)',
+  } as const;
+  const eyebrowStyle = {
+    fontSize: 9,
+    fontFamily: 'monospace',
+    textTransform: 'uppercase',
+    letterSpacing: 1.5,
+    color: 'rgba(245,232,210,0.3)',
+    marginBottom: 3,
+  } as const;
+
+  return (
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 120 }}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Semifinalists */}
+      <View style={{ ...cardStyle, paddingVertical: 12 }}>
+        <Text style={eyebrowStyle}>Semifinalists</Text>
+        {semifinalists.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            {semifinalists.map((sf) => (
+              <View
+                key={sf.id}
+                style={{
+                  paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: 'rgba(245,232,210,0.12)',
+                backgroundColor: 'rgba(245,232,210,0.05)',
+              }}
+            >
+              <Text style={{ fontSize: 12, fontFamily: 'monospace', color: '#F5E8D2', fontWeight: '600' }}>
+                {sf.team_name}
+              </Text>
+            </View>
+          ))}
+        </View>) : (
+          <Text style={{ fontSize: 12, fontFamily: 'monospace', color: '#F5E8D2', fontWeight: '600' }}>
+            -
+          </Text>
+        )}
+      </View>
+
+      {/* Golden Boot */}
+      <View style={cardStyle}>
+        <Text style={eyebrowStyle}>Golden Boot</Text>
+        <Text style={{ fontSize: 14, color: '#F5E8D2', fontWeight: '600' }} numberOfLines={1}>
+          {goldenBoot?.player_name || '-'}
+        </Text>
+        {goldenBoot !== null && (
+          <Text style={{ fontSize: 11, color: 'rgba(245,232,210,0.45)', marginTop: 1 }} numberOfLines={1}>
+            {goldenBoot?.team_name}
+          </Text>
+        )}
+      </View>
+
+      {/* Champion */}
+       <View style={cardStyle}>
+        <Text style={eyebrowStyle}>Champion</Text>
+        <Text style={{ fontSize: 14, color: '#F5E8D2', fontWeight: '600' }} numberOfLines={1}>
+          {champion?.team_name || '-'}
+        </Text>
+      </View>
+
+      {/* Predictions divider */}
+      <View
+        style={{
+          marginHorizontal: 20,
+          marginTop: semifinalists.length === 0 && goldenBoot === null && champion === null ? 0 : 8,
+          marginBottom: 4,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+        }}
+      >
+        <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(245,232,210,0.07)' }} />
+        <Text style={{ fontSize: 9, fontFamily: 'monospace', textTransform: 'uppercase', letterSpacing: 2.5, color: 'rgba(245,232,210,0.3)' }}>
+          Predictions
+        </Text>
+        <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(245,232,210,0.07)' }} />
+      </View>
+
+      {isPending && (
+        <View style={{ alignItems: 'center', paddingVertical: 28 }}>
+          <ActivityIndicator color="#D86B3D" />
+        </View>
+      )}
+
+      {isError && (
+        <View style={{ alignItems: 'center', paddingVertical: 28, gap: 8 }}>
+          <Text style={{ fontSize: 13, color: 'rgba(245,232,210,0.45)' }}>
+            Predictions not available yet.
+          </Text>
+          <Pressable onPress={() => void refetch()} style={{ padding: 8 }}>
+            <Text style={{ fontSize: 13, color: '#D86B3D' }}>Retry</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {!isPending && !isError && rows.length === 0 && (
+        <View style={{ alignItems: 'center', paddingVertical: 28 }}>
+          <Text style={{ fontSize: 13, color: 'rgba(245,232,210,0.45)' }}>
+            No predictions yet.
+          </Text>
+        </View>
+      )}
+
+      {!isPending && !isError && rows.length > 0 && (
+        <PlayoffPredictionsTable rows={rows} currentUserId={currentUserId} />
+      )}
+    </ScrollView>
+  );
+}
+
+function OutrightsSubControl({
+  value,
+  onChange,
+}: {
+  value: OutrightsSubTab;
+  onChange: (t: OutrightsSubTab) => void;
+}) {
+  const tabs: { id: OutrightsSubTab; label: string }[] = [
+    { id: 'groups', label: 'Groups' },
+    { id: 'playoffs', label: 'Playoffs' },
+  ];
+
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignSelf: 'flex-start',
+        marginHorizontal: 20,
+        marginTop: 8,
+        marginBottom: 4,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: 'rgba(245,232,210,0.10)',
+        backgroundColor: 'rgba(245,232,210,0.04)',
+        padding: 3,
+      }}
+    >
+      {tabs.map(({ id, label }) => {
+        const active = id === value;
+        return (
+          <Pressable
+            key={id}
+            onPress={() => onChange(id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            style={{
+              paddingHorizontal: 14,
+              paddingVertical: 6,
+              borderRadius: 999,
+              backgroundColor: active ? 'rgba(216,107,61,0.18)' : 'transparent',
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'monospace',
+                textTransform: 'uppercase',
+                fontSize: 10,
+                letterSpacing: 2,
+                color: active ? '#D86B3D' : 'rgba(245,232,210,0.45)',
+                fontWeight: active ? '700' : '400',
+              }}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function GroupNavigator({
+  groups,
+  activeIndex,
+  onPrev,
+  onNext,
+}: {
+  groups: string[];
+  activeIndex: number;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const atStart = activeIndex === 0;
+  const atEnd = activeIndex === groups.length - 1;
+  const label = groups[activeIndex] ?? '';
+
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 10,
+        gap: 20,
+      }}
+    >
+      <Pressable
+        onPress={onPrev}
+        disabled={atStart}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="Previous group"
+        style={{ opacity: atStart ? 0.2 : 1 }}
+      >
+        <ChevronLeft size={18} color="rgba(245,232,210,0.8)" strokeWidth={1.8} />
+      </Pressable>
+
+      <View style={{ alignItems: 'center', minWidth: 80 }}>
+        <Text
+          style={{
+            fontFamily: 'monospace',
+            fontSize: 9,
+            letterSpacing: 3,
+            color: 'rgba(245,232,210,0.35)',
+            textTransform: 'uppercase',
+            marginBottom: 2,
+          }}
+        >
+          Group
+        </Text>
+        <Text
+          style={{
+            fontFamily: 'monospace',
+            fontSize: 24,
+            fontWeight: '700',
+            color: '#F5E8D2',
+            letterSpacing: 2,
+          }}
+        >
+          {label}
+        </Text>
+      </View>
+
+      <Pressable
+        onPress={onNext}
+        disabled={atEnd}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="Next group"
+        style={{ opacity: atEnd ? 0.2 : 1 }}
+      >
+        <ChevronRight size={18} color="rgba(245,232,210,0.8)" strokeWidth={1.8} />
+      </Pressable>
+    </View>
+  );
+}
+
+function GroupStandingsTable({ entries, advancedTeamIds }: { entries: TournamentGroupTableEntry[]; advancedTeamIds: Set<string> }) {
+  const sorted = useMemo(() => [...entries].sort((a, b) => a.position - b.position), [entries]);
+  const divider = 'rgba(245,232,210,0.07)';
+
+  return (
+    <View
+      style={{
+        marginHorizontal: 20,
+        borderRadius: 12,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: divider,
+      }}
+    >
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: 'rgba(245,232,210,0.05)',
+          paddingHorizontal: 10,
+          paddingVertical: 7,
+          borderBottomWidth: 1,
+          borderBottomColor: divider,
+        }}
+      >
+        <View style={{ width: 22 }}>
+          <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.3)', fontFamily: 'monospace', textTransform: 'uppercase' }}>#</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.3)', fontFamily: 'monospace', textTransform: 'uppercase', letterSpacing: 0.8 }}>Team</Text>
+        </View>
+        <View style={{ width: 28, alignItems: 'center' }}>
+          <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.3)', fontFamily: 'monospace', textTransform: 'uppercase' }}>P</Text>
+        </View>
+        <View style={{ width: 32, alignItems: 'center' }}>
+          <Text style={{ fontSize: 9, color: '#D86B3D', fontFamily: 'monospace', textTransform: 'uppercase', fontWeight: '700' }}>Pts</Text>
+        </View>
+      </View>
+
+      {/* Rows */}
+      {sorted.map((entry, idx) => {
+        const advances = advancedTeamIds.has(entry.team_id);
+        const isLast = idx === sorted.length - 1;
+        return (
+          <View
+            key={entry.team_id}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 10,
+              paddingVertical: 10,
+              borderBottomWidth: isLast ? 0 : 1,
+              borderBottomColor: divider,
+              backgroundColor: advances ? 'rgba(216,107,61,0.05)' : 'transparent',
+            }}
+          >
+            <View style={{ width: 22 }}>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: 'monospace',
+                  color: advances ? '#D86B3D' : 'rgba(245,232,210,0.3)',
+                  fontWeight: advances ? '700' : '400',
+                }}
+              >
+                {entry.position}
+              </Text>
+            </View>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 13,
+                  color: advances ? '#F5E8D2' : 'rgba(245,232,210,0.7)',
+                  fontWeight: advances ? '500' : '400',
+                }}
+              >
+                {entry.team_name}
+              </Text>
+            </View>
+            <View style={{ width: 28, alignItems: 'center' }}>
+              <Text style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(245,232,210,0.4)' }}>
+                {entry.played}
+              </Text>
+            </View>
+            <View style={{ width: 32, alignItems: 'center' }}>
+              <Text style={{ fontSize: 13, fontFamily: 'monospace', color: '#D86B3D', fontWeight: '700' }}>
+                {entry.points}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function buildGroupPredictionRows(data: LeagueGroupPredictions): GroupPredictionRow[] {
+  const userMap = new Map<string, GroupPredictionRow>();
+
+  function getUser(userId: string, displayName: string): GroupPredictionRow {
+    const existing = userMap.get(userId);
+    if (existing) return existing;
+    const row: GroupPredictionRow = {
+      user_id: userId,
+      display_name: displayName,
+      ko1: { name: null, pts: null },
+      ko2: { name: null, pts: null },
+      w: { name: null, pts: null },
+      top_scorer: { name: null, pts: null },
+    };
+    userMap.set(userId, row);
+    return row;
+  }
+
+  for (const cat of data.team_predictions) {
+    for (const pick of cat.predictions) {
+      const row = getUser(pick.user_id, pick.display_name);
+      const abbr = pick.team_name ? pick.team_name.slice(0, 3).toUpperCase() : null;
+      if (cat.category === 'group_winner') {
+        row.w = { name: abbr, pts: pick.points ?? null };
+      } else if (cat.category === 'playoff') {
+        const slot = cat.slot_index ?? 0;
+        if (slot === 0) {
+          row.ko1 = { name: abbr, pts: pick.points ?? null };
+        } else {
+          row.ko2 = { name: abbr, pts: pick.points ?? null };
+        }
+      }
+    }
+  }
+
+  for (const cat of data.player_predictions) {
+    if (cat.category !== 'group_top_scorer') continue;
+    for (const pick of cat.predictions) {
+      const row = getUser(pick.user_id, pick.display_name);
+      const lastName = pick.player_name
+        ? (pick.player_name.split(' ').pop() ?? pick.player_name)
+        : null;
+      row.top_scorer = { name: lastName, pts: pick.points ?? null };
+    }
+  }
+
+  return Array.from(userMap.values());
+}
+
+function buildPlayoffRows(data: LeaguePlayoffPredictions): PlayoffPredictionRow[] {
+  const userMap = new Map<string, PlayoffPredictionRow>();
+  const emptyPick: PlayoffPick = { name: null, pts: null };
+
+  function getUser(userId: string, displayName: string): PlayoffPredictionRow {
+    const existing = userMap.get(userId);
+    if (existing) return existing;
+    const row: PlayoffPredictionRow = {
+      user_id: userId,
+      display_name: displayName,
+      sf: { picks: [{ ...emptyPick }, { ...emptyPick }, { ...emptyPick }, { ...emptyPick }], totalPts: null },
+      gb: { ...emptyPick },
+      ch: { ...emptyPick },
+      total: 0,
+    };
+    userMap.set(userId, row);
+    return row;
+  }
+
+  for (const cat of data.team_predictions) {
+    for (const pick of cat.predictions) {
+      const row = getUser(pick.user_id, pick.display_name);
+      const abbr = pick.team_name ? pick.team_name.slice(0, 3).toUpperCase() : null;
+      if (cat.category === 'semifinalist') {
+        const slot = cat.slot_index ?? 0;
+        if (slot >= 0 && slot <= 3) row.sf.picks[slot] = { name: abbr, pts: pick.points ?? null };
+        if (pick.points != null) row.sf.totalPts = (row.sf.totalPts ?? 0) + pick.points;
+      } else if (cat.category === 'winner') {
+        row.ch = { name: abbr, pts: pick.points ?? null };
+      }
+    }
+  }
+
+  for (const cat of data.player_predictions) {
+    if (cat.category !== 'total_top_scorer') continue;
+    for (const pick of cat.predictions) {
+      const row = getUser(pick.user_id, pick.display_name);
+      const lastName = pick.player_name
+        ? (pick.player_name.split(' ').pop() ?? pick.player_name)
+        : null;
+      row.gb = { name: lastName, pts: pick.points ?? null };
+    }
+  }
+
+  for (const row of userMap.values()) {
+    row.total = (row.sf.totalPts ?? 0) + (row.gb.pts ?? 0) + (row.ch.pts ?? 0);
+  }
+
+  return Array.from(userMap.values());
+}
+
+function PredCell({ name, pts }: { name: string | null; pts: number | null }) {
+  const nameColor = !name ? 'rgba(245,232,210,0.2)' : pts !== null && pts === 0 ? 'rgba(245,232,210,0.25)' : '#F5E8D2';
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Text
+        style={{
+          fontSize: 11,
+          fontFamily: 'monospace',
+          fontWeight: '600',
+          color: nameColor,
+          textTransform: 'uppercase',
+        }}
+      >
+        {name ?? '–'}
+      </Text>
+      {pts !== null && (
+        <Text style={{ fontSize: 9, color: pts > 0 ? '#D86B3D' : 'rgba(245,232,210,0.25)', fontFamily: 'monospace', marginTop: 1 }}>
+          {pts}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function GroupPredictionsTable({
+  rows,
+  currentUserId,
+}: {
+  rows: GroupPredictionRow[];
+  currentUserId: string | undefined;
+}) {
+  const divider = 'rgba(245,232,210,0.07)';
+  const PLAYER_W = 100;
+  const KO_W = 46;
+  const TS_W = 70;
+  const GAP = 4;
+  const PAD = 10;
+
+  return (
+    <View
+      style={{
+        marginHorizontal: 20,
+        marginTop: 12,
+        borderRadius: 12,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: divider,
+      }}
+    >
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: 'rgba(245,232,210,0.05)',
+          paddingHorizontal: PAD,
+          paddingVertical: 7,
+          borderBottomWidth: 1,
+          borderBottomColor: divider,
+          gap: GAP,
+        }}
+      >
+        <View style={{ width: PLAYER_W }}>
+          <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.3)', fontFamily: 'monospace', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+            Player
+          </Text>
+        </View>
+        {(['W', 'KO1', 'KO2'] as const).map((label) => (
+          <View key={label} style={{ width: KO_W, alignItems: 'center' }}>
+            <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.3)', fontFamily: 'monospace', textTransform: 'uppercase' }}>
+              {label}
+            </Text>
+          </View>
+        ))}
+        <View style={{ width: TS_W, alignItems: 'center' }}>
+          <Text style={{ fontSize: 9, color: 'rgba(245,232,210,0.3)', fontFamily: 'monospace', textTransform: 'uppercase' }}>
+            TS
+          </Text>
+        </View>
+      </View>
+
+      {/* Rows */}
+      {rows.map((row, idx) => {
+        const isMe = row.user_id === currentUserId;
+        const isLast = idx === rows.length - 1;
+        return (
+          <View
+            key={row.user_id}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: PAD,
+              paddingVertical: 9,
+              gap: GAP,
+              borderBottomWidth: isLast ? 0 : 1,
+              borderBottomColor: divider,
+              backgroundColor: isMe ? 'rgba(216,107,61,0.10)' : 'transparent',
+            }}
+          >
+            <View style={{ width: PLAYER_W }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 12,
+                  color: isMe ? '#F5E8D2' : 'rgba(245,232,210,0.85)',
+                  fontWeight: isMe ? '600' : '400',
+                }}
+              >
+                {row.display_name}
+              </Text>
+            </View>
+            <View style={{ width: KO_W, alignItems: 'center' }}>
+              <PredCell name={row.w.name} pts={row.w.pts} />
+            </View>
+            <View style={{ width: KO_W, alignItems: 'center' }}>
+              <PredCell name={row.ko1.name} pts={row.ko1.pts} />
+            </View>
+            <View style={{ width: KO_W, alignItems: 'center' }}>
+              <PredCell name={row.ko2.name} pts={row.ko2.pts} />
+            </View>
+            <View style={{ width: TS_W, alignItems: 'center' }}>
+              <PredCell name={row.top_scorer.name} pts={row.top_scorer.pts} />
+            </View>
+          </View>
+        );
+      })}
+
+      {/* Legend */}
+      <View
+        style={{
+          paddingHorizontal: PAD,
+          paddingVertical: 9,
+          borderTopWidth: 1,
+          borderTopColor: divider,
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: 8,
+          backgroundColor: 'rgba(245,232,210,0.02)',
+        }}
+      >
+        {(
+          [
+            { label: 'W', legend: 'group winner' },
+            { label: 'KO1', legend: '1st qualifier' },
+            { label: 'KO2', legend: '2nd qualifier' },
+            { label: 'TS', legend: 'top scorer' },
+          ] as const
+        ).map(({ label, legend }) => (
+          <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text
+              style={{
+                fontSize: 10,
+                fontFamily: 'monospace',
+                fontWeight: '700',
+                color: 'rgba(245,232,210,0.45)',
+                textTransform: 'uppercase',
+              }}
+            >
+              {label}
+            </Text>
+            <Text style={{ fontSize: 10, color: 'rgba(245,232,210,0.28)' }}>{legend}</Text>
+            <Text style={{ fontSize: 10, color: 'rgba(245,232,210,0.13)', marginLeft: 2 }}>·</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function GroupTopScorerCard({ outcomes }: { outcomes: PlayerOutcome[] }) {
+  const divider = 'rgba(245,232,210,0.07)';
+  return (
+    <View
+      style={{
+        marginHorizontal: 20,
+        marginTop: 8,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: divider,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        backgroundColor: 'rgba(245,232,210,0.03)',
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 9,
+          fontFamily: 'monospace',
+          textTransform: 'uppercase',
+          letterSpacing: 1.5,
+          color: 'rgba(245,232,210,0.3)',
+          marginBottom: 6,
+        }}
+      >
+        Group Top Scorer(s)
+      </Text>
+      {outcomes.length === 0 && (
+        <Text style={{ fontSize: 13, color: 'rgba(245,232,210,0.45)' }}>
+          -
+        </Text>
+      )}
+      {outcomes.map((outcome) => (
+        <View key={outcome.id} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginBottom: 2 }}>
+          <Text style={{ fontSize: 14, color: '#F5E8D2', fontWeight: '600' }} numberOfLines={1}>
+            {outcome.player_name}
+          </Text>
+          <Text style={{ fontSize: 11, color: 'rgba(245,232,210,0.45)' }} numberOfLines={1}>
+            {outcome.team_name}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function GroupPageContent({
+  group,
+  leagueId,
+  groupEntries,
+  topScorers,
+  currentUserId,
+  width,
+  advancedTeamIds,
+}: {
+  group: string;
+  leagueId: string;
+  groupEntries: TournamentGroupTableEntry[];
+  topScorers: PlayerOutcome[];
+  currentUserId: string | undefined;
+  width: number;
+  advancedTeamIds: Set<string>;
+}) {
+  const insets = useSafeAreaInsets();
+  const { data, isPending, isError, refetch } = useLeagueGroupPredictions(leagueId, group);
+  const rows = useMemo(() => (data ? buildGroupPredictionRows(data) : []), [data]);
+
+  return (
+    <ScrollView
+      style={{ width }}
+      contentContainerStyle={{ paddingTop: 4, paddingBottom: insets.bottom + 120 }}
+      showsVerticalScrollIndicator={false}
+    >
+      {groupEntries.length > 0 && <GroupStandingsTable entries={groupEntries} advancedTeamIds={advancedTeamIds} />}
+      <GroupTopScorerCard outcomes={topScorers} />
+
+      {/* Predictions section header */}
+      <View
+        style={{
+          marginHorizontal: 20,
+          marginTop: 16,
+          marginBottom: 4,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+        }}
+      >
+        <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(245,232,210,0.07)' }} />
+        <Text
+          style={{
+            fontSize: 9,
+            fontFamily: 'monospace',
+            textTransform: 'uppercase',
+            letterSpacing: 2.5,
+            color: 'rgba(245,232,210,0.3)',
+          }}
+        >
+          Predictions
+        </Text>
+        <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(245,232,210,0.07)' }} />
+      </View>
+
+      {isPending && (
+        <View style={{ alignItems: 'center', paddingVertical: 28 }}>
+          <ActivityIndicator color="#D86B3D" />
+        </View>
+      )}
+
+      {isError && (
+        <View style={{ alignItems: 'center', paddingVertical: 28, gap: 8 }}>
+          <Text style={{ fontSize: 13, color: 'rgba(245,232,210,0.45)' }}>
+            Predictions not available yet.
+          </Text>
+          <Pressable onPress={() => void refetch()} style={{ padding: 8 }}>
+            <Text style={{ fontSize: 13, color: '#D86B3D' }}>Retry</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {!isPending && !isError && rows.length === 0 && (
+        <View style={{ alignItems: 'center', paddingVertical: 28 }}>
+          <Text style={{ fontSize: 13, color: 'rgba(245,232,210,0.45)' }}>
+            No predictions submitted.
+          </Text>
+        </View>
+      )}
+
+      {!isPending && !isError && rows.length > 0 && (
+        <GroupPredictionsTable rows={rows} currentUserId={currentUserId} />
+      )}
+    </ScrollView>
+  );
+}
+
+function GroupsView({
+  leagueId,
+  tournamentId,
+  currentUserId,
+  activeIndex,
+  onActiveIndexChange,
+}: {
+  leagueId: string;
+  tournamentId: string;
+  currentUserId: string | undefined;
+  activeIndex: number;
+  onActiveIndexChange: (i: number) => void;
+}) {
+  const resolvedTournamentId = tournamentId !== '' ? tournamentId : undefined;
+  const { data: groupTable, isPending: tableLoading, isError: tableError } = useGroupTable(resolvedTournamentId);
+  const { data: outcomes } = useTournamentOutcomes(resolvedTournamentId);
+  const { width: screenWidth } = useWindowDimensions();
+
+  const groups = useMemo(() => {
+    if (!groupTable) return [];
+    return [...new Set(groupTable.map((e) => e.group_letter))].sort();
+  }, [groupTable]);
+
+  const groupTopScorerMap = useMemo(() => {
+    const map = new Map<string, PlayerOutcome[]>();
+    if (!outcomes || !groupTable) return map;
+    for (const outcome of outcomes.player_outcomes) {
+      if (outcome.category !== 'group_top_scorer') continue;
+      const entry = groupTable.find((e) => e.team_id === outcome.team_id);
+      if (entry) {
+        const existing = map.get(entry.group_letter);
+        if (existing) existing.push(outcome);
+        else map.set(entry.group_letter, [outcome]);
+      }
+    }
+    return map;
+  }, [outcomes, groupTable]);
+
+  const advancedTeamIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!outcomes) return ids;
+    for (const outcome of outcomes.team_outcomes) {
+      if (outcome.category === 'playoff' || outcome.category === 'group_winner') ids.add(outcome.team_id);
+    }
+    return ids;
+  }, [outcomes]);
+
+  const flatListRef = useRef<FlatList<string>>(null);
+
+  function handleArrow(dir: -1 | 1) {
+    const next = Math.max(0, Math.min(groups.length - 1, activeIndex + dir));
+    onActiveIndexChange(next);
+    flatListRef.current?.scrollToIndex({ index: next, animated: true });
+  }
+
+  if (tableLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color="#D86B3D" />
+      </View>
+    );
+  }
+
+  if (tableError || groups.length === 0) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontSize: 13, color: 'rgba(245,232,210,0.45)' }}>
+          Group data unavailable.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <GroupNavigator
+        groups={groups}
+        activeIndex={activeIndex}
+        onPrev={() => handleArrow(-1)}
+        onNext={() => handleArrow(1)}
+      />
+
+      <FlatList
+        ref={flatListRef}
+        horizontal
+        pagingEnabled
+        data={groups}
+        keyExtractor={(g) => g}
+        showsHorizontalScrollIndicator={false}
+        initialNumToRender={1}
+        windowSize={3}
+        initialScrollIndex={activeIndex}
+        getItemLayout={(_, index) => ({
+          length: screenWidth,
+          offset: screenWidth * index,
+          index,
+        })}
+        onMomentumScrollEnd={(e) => {
+          const index = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
+          onActiveIndexChange(index);
+        }}
+        renderItem={({ item: group }) => (
+          <GroupPageContent
+            group={group}
+            leagueId={leagueId}
+            groupEntries={groupTable?.filter((e) => e.group_letter === group) ?? []}
+            topScorers={groupTopScorerMap.get(group) ?? []}
+            currentUserId={currentUserId}
+            width={screenWidth}
+            advancedTeamIds={advancedTeamIds}
+          />
+        )}
+        style={{ flex: 1 }}
+      />
+    </View>
+  );
+}
+
+function OutrightsTab({
+  leagueId,
+  tournamentId,
+  currentUserId,
+}: {
+  leagueId: string;
+  tournamentId: string;
+  currentUserId: string | undefined;
+}) {
+  const [subTab, setSubTab] = useState<OutrightsSubTab>('groups');
+  const [groupIndex, setGroupIndex] = useState(0);
+
+  return (
+    <View style={{ flex: 1 }}>
+      <OutrightsSubControl value={subTab} onChange={setSubTab} />
+      {subTab === 'groups' && (
+        <GroupsView
+          leagueId={leagueId}
+          tournamentId={tournamentId}
+          currentUserId={currentUserId}
+          activeIndex={groupIndex}
+          onActiveIndexChange={setGroupIndex}
+        />
+      )}
+      {subTab === 'playoffs' && (
+        <PlayoffsView
+          leagueId={leagueId}
+          tournamentId={tournamentId}
+          currentUserId={currentUserId}
+        />
+      )}
     </View>
   );
 }
@@ -888,7 +2061,7 @@ function PlaceholderTab({ label }: { label: string }) {
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function LeagueScreen() {
-  const { data: leagues } = useLeagues();
+  const { data: leagues, isPending: leaguesPending } = useLeagues();
   const { data: currentUser } = useCurrentUser();
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<LeagueTab>('leaderboard');
@@ -909,12 +2082,14 @@ export default function LeagueScreen() {
         code: l.code,
         isAdmin: l.owner_id === currentUser?.id,
         members: l.member_count,
+        tournamentId: l.tournament_id,
       })),
     [leagues, currentUser],
   );
 
   // Auto-select first league when data loads
   const resolvedLeagueId = selectedLeagueId || (leagueList[0]?.id ?? '');
+  const tournamentId = leagueList.find((l) => l.id === resolvedLeagueId)?.tournamentId ?? '';
 
   function handleConfirmDelete() {
     if (!pendingDelete) return;
@@ -950,12 +2125,14 @@ export default function LeagueScreen() {
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
-      <WarmTopGlow />
+      <WarmTopGlow height={380} />
 
       {/* Header */}
       <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 }}>
         <Text variant="eyebrow" style={{ marginBottom: 8 }}>League</Text>
-        {leagueList.length > 0 ? (
+        {leaguesPending ? (
+          <ActivityIndicator color="#D86B3D" style={{ alignSelf: 'flex-start' }} />
+        ) : leagueList.length > 0 ? (
           <LeaguePicker
             selectedId={resolvedLeagueId}
             onSelect={setSelectedLeagueId}
@@ -979,7 +2156,13 @@ export default function LeagueScreen() {
         {activeTab === 'matches' && resolvedLeagueId !== '' && (
           <MatchesTab leagueId={resolvedLeagueId} currentUserId={currentUser?.id} />
         )}
-        {activeTab === 'outrights' && <PlaceholderTab label="Outrights" />}
+        {activeTab === 'outrights' && resolvedLeagueId !== '' && (
+          <OutrightsTab
+            leagueId={resolvedLeagueId}
+            tournamentId={tournamentId}
+            currentUserId={currentUser?.id}
+          />
+        )}
       </View>
 
       <ConfirmSheet

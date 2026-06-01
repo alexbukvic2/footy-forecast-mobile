@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
+import { WarmTopGlow } from '@/components/WarmTopGlow';
 import Svg, { Path } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import * as AuthSession from 'expo-auth-session';
@@ -17,6 +17,7 @@ import {
   COGNITO_REDIRECT_URI,
 } from '../../auth/config';
 import type { StoredSession } from '../../auth/storage';
+import { storePkceVerifier } from '../../auth/storage';
 
 // Required by expo-auth-session on iOS to close the browser after the redirect.
 WebBrowser.maybeCompleteAuthSession();
@@ -25,21 +26,6 @@ WebBrowser.maybeCompleteAuthSession();
 // Brand atoms — sign-in only. Promote to components/brand/* if reused.
 // ─────────────────────────────────────────────────────────────────────────────
 
-function Wordmark() {
-  return (
-    <View className="flex-row items-center gap-2.5">
-      <View className="w-8 h-8 rounded-card bg-brand-500 items-center justify-center">
-        <Text className="font-display font-bold text-ink-invert text-[13px]">FF</Text>
-      </View>
-      <View>
-        <Text className="font-display font-bold text-sm tracking-tight">Footy Forecast</Text>
-        <Text className="font-mono uppercase text-ink-dim tracking-widest text-[9px]">
-          {"World Cup '26 · beta"}
-        </Text>
-      </View>
-    </View>
-  );
-}
 
 /** Official Google "G" mark — required by Google's SSO brand guidelines. */
 function GoogleG({ size = 20 }: { size?: number }) {
@@ -122,48 +108,6 @@ function Legal() {
   );
 }
 
-function ConcentricBadge() {
-  return (
-    <View className="relative items-center justify-center" style={{ width: 168, height: 168 }}>
-      <View className="absolute inset-0 rounded-pill border border-line" />
-      <View
-        className="absolute rounded-pill border border-line-strong"
-        style={{ top: 16, left: 16, right: 16, bottom: 16 }}
-      />
-      <View
-        className="rounded-pill bg-brand-500 items-center justify-center shadow-card"
-        style={{ width: 88, height: 88 }}
-      >
-        <Text className="font-display font-bold text-ink-invert text-hud-lg tracking-tight">FF</Text>
-      </View>
-      {Array.from({ length: 12 }).map((_, i) => (
-        <View
-          key={i}
-          className="absolute"
-          style={{
-            width: 2,
-            height: 7,
-            backgroundColor: 'rgba(245,232,210,0.18)',
-            transform: [{ rotate: `${i * 30}deg` }, { translateY: -76 }],
-          }}
-        />
-      ))}
-    </View>
-  );
-}
-
-function WarmTopGlow() {
-  return (
-    <LinearGradient
-      colors={['rgba(216,107,61,0.18)', 'rgba(216,107,61,0)']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 420 }}
-      pointerEvents="none"
-    />
-  );
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Screen
 // ─────────────────────────────────────────────────────────────────────────────
@@ -243,6 +187,9 @@ export default function SignInScreen() {
   async function handleContinueWithGoogle() {
     setError(null);
     try {
+      if (request?.codeVerifier) {
+        await storePkceVerifier(request.codeVerifier);
+      }
       await promptAsync();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -254,17 +201,8 @@ export default function SignInScreen() {
       <StatusBar style="light" />
       <WarmTopGlow />
 
-      {/* Wordmark */}
-      <View className="px-5 pt-3 items-center">
-        <Wordmark />
-      </View>
-
       {/* Centerpiece visual + tagline */}
       <View className="flex-1 items-center justify-center px-6">
-        <View className="mb-10">
-          <ConcentricBadge />
-        </View>
-
         <Text variant="title" align="center">
           Predict every match.
         </Text>
