@@ -81,7 +81,7 @@ interface PlayoffPredictionRow {
   user_id: string;
   display_name: string;
   sf: { picks: PlayoffPick[]; totalPts: number | null };
-  gb: PlayoffPick;
+  gb: { picks: PlayoffPick[]; totalPts: number | null };
   ch: PlayoffPick;
   total: number;
 }
@@ -974,6 +974,35 @@ function SFCell({ picks, totalPts }: { picks: PlayoffPick[]; totalPts: number | 
   );
 }
 
+function GBCell({ picks, totalPts }: { picks: PlayoffPick[]; totalPts: number | null }) {
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+        {picks.length === 0 ? (
+          <Text style={{ fontSize: 11, fontFamily: 'monospace', fontWeight: '600', color: 'rgba(245,232,210,0.2)', textTransform: 'uppercase' }}>–</Text>
+        ) : picks.flatMap((pick, i) => {
+          const color = pickColor(pick);
+          const nodes = [];
+          if (i > 0) nodes.push(
+            <Text key={`sep-${i}`} style={{ fontSize: 9, color: 'rgba(245,232,210,0.18)', fontFamily: 'monospace' }}>, </Text>,
+          );
+          nodes.push(
+            <Text numberOfLines={1} key={`pick-${i}`} style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: '600', color, textTransform: 'uppercase' }}>
+              {pick.name ?? '–'}
+            </Text>,
+          );
+          return nodes;
+        })}
+      </View>
+      {totalPts !== null && (
+        <Text style={{ fontSize: 9, color: totalPts > 0 ? '#D86B3D' : 'rgba(245,232,210,0.25)', fontFamily: 'monospace', marginTop: 1 }}>
+          {totalPts}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function PlayoffPredCell({ pick }: { pick: PlayoffPick }) {
   const color = pickColor(pick);
   return (
@@ -1015,7 +1044,7 @@ function PlayoffPredictionsTable({
       switch (sortKey) {
         case 'player': cmp = a.display_name.localeCompare(b.display_name); break;
         case 'sf':     cmp = (a.sf.totalPts ?? 0) - (b.sf.totalPts ?? 0); break;
-        case 'gb':     cmp = (a.gb.pts ?? 0) - (b.gb.pts ?? 0); break;
+        case 'gb':     cmp = (a.gb.totalPts ?? 0) - (b.gb.totalPts ?? 0); break;
         case 'ch':     cmp = (a.ch.pts ?? 0) - (b.ch.pts ?? 0); break;
         case 'pts':    cmp = a.total - b.total; break;
       }
@@ -1025,7 +1054,7 @@ function PlayoffPredictionsTable({
 
   const divider = 'rgba(245,232,210,0.07)';
   const SF_W = 88;
-  const GB_W = 52;
+  const GB_W = 65;
   const CH_W = 36;
   const PTS_W = 44;
   const GAP = 4;
@@ -1075,7 +1104,7 @@ function PlayoffPredictionsTable({
               <SFCell picks={row.sf.picks} totalPts={row.sf.totalPts} />
             </View>
             <View style={{ width: GB_W, alignItems: 'center' }}>
-              <PlayoffPredCell pick={row.gb} />
+              <GBCell picks={row.gb.picks} totalPts={row.gb.totalPts} />
             </View>
             <View style={{ width: CH_W, alignItems: 'center' }}>
               <PlayoffPredCell pick={row.ch} />
@@ -1095,7 +1124,7 @@ function PlayoffPredictionsTable({
           { label: 'SF', legend: 'semifinalists' },
           { label: 'GB', legend: 'golden boot' },
           { label: 'CH', legend: 'champion' },
-          { label: 'PTS', legend: 'total points' },
+          { label: 'PTS', legend: 'total' },
         ] as const).map(({ label, legend }) => (
           <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Text style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: '700', color: label === 'PTS' ? '#D86B3D' : 'rgba(245,232,210,0.45)', textTransform: 'uppercase' }}>
@@ -1128,8 +1157,8 @@ function PlayoffsView({
     () => outcomes?.team_outcomes.filter((o) => o.category === 'semifinalist') ?? [],
     [outcomes],
   );
-  const goldenBoot = useMemo(
-    () => outcomes?.player_outcomes.find((o) => o.category === 'total_top_scorer') ?? null,
+  const goldenBoots = useMemo(
+    () => outcomes?.player_outcomes.filter((o) => o.category === 'total_top_scorer') ?? [],
     [outcomes],
   );
   const champion = useMemo(
@@ -1197,14 +1226,34 @@ function PlayoffsView({
       </View>
 
       {/* Golden Boot */}
-      <View style={cardStyle}>
+      <View style={{ ...cardStyle, paddingVertical: 12 }}>
         <Text style={eyebrowStyle}>Golden Boot</Text>
-        <Text style={{ fontSize: 14, color: '#F5E8D2', fontWeight: '600' }} numberOfLines={1}>
-          {goldenBoot?.player_name || '-'}
-        </Text>
-        {goldenBoot !== null && (
-          <Text style={{ fontSize: 11, color: 'rgba(245,232,210,0.45)', marginTop: 1 }} numberOfLines={1}>
-            {goldenBoot?.team_name}
+        {goldenBoots.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            {goldenBoots.map((g) => (
+              <View
+                key={g.id}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: 'rgba(245,232,210,0.12)',
+                  backgroundColor: 'rgba(245,232,210,0.05)',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontFamily: 'monospace', color: '#F5E8D2', fontWeight: '600' }}>
+                  {g.player_name}
+                </Text>
+                <Text style={{ fontSize: 10, color: 'rgba(245,232,210,0.45)', marginTop: 1 }}>
+                  {g.team_name}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={{ fontSize: 12, fontFamily: 'monospace', color: '#F5E8D2', fontWeight: '600' }}>
+            -
           </Text>
         )}
       </View>
@@ -1221,7 +1270,7 @@ function PlayoffsView({
       <View
         style={{
           marginHorizontal: 20,
-          marginTop: semifinalists.length === 0 && goldenBoot === null && champion === null ? 0 : 8,
+          marginTop: semifinalists.length === 0 && goldenBoots.length === 0 && champion === null ? 0 : 8,
           marginBottom: 4,
           flexDirection: 'row',
           alignItems: 'center',
@@ -1562,7 +1611,7 @@ function buildPlayoffRows(data: LeaguePlayoffPredictions): PlayoffPredictionRow[
       user_id: userId,
       display_name: displayName,
       sf: { picks: [{ ...emptyPick }, { ...emptyPick }, { ...emptyPick }, { ...emptyPick }], totalPts: null },
-      gb: { ...emptyPick },
+      gb: { picks: [], totalPts: null },
       ch: { ...emptyPick },
       total: 0,
     };
@@ -1591,12 +1640,13 @@ function buildPlayoffRows(data: LeaguePlayoffPredictions): PlayoffPredictionRow[
       const lastName = pick.player_name
         ? (pick.player_name.split(' ').pop() ?? pick.player_name)
         : null;
-      row.gb = { name: lastName, pts: pick.points ?? null };
+      row.gb.picks.push({ name: lastName, pts: pick.points ?? null });
+      if (pick.points != null) row.gb.totalPts = (row.gb.totalPts ?? 0) + pick.points;
     }
   }
 
   for (const row of userMap.values()) {
-    row.total = (row.sf.totalPts ?? 0) + (row.gb.pts ?? 0) + (row.ch.pts ?? 0);
+    row.total = (row.sf.totalPts ?? 0) + (row.gb.totalPts ?? 0) + (row.ch.pts ?? 0);
   }
 
   return Array.from(userMap.values());
