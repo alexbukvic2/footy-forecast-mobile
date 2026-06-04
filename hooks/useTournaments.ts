@@ -20,6 +20,7 @@ export function useGroupTable(tournamentId: string | undefined) {
     queryKey: ['groupTable', tournamentId],
     queryFn: () => getTournamentGroupTable(tournamentId!),
     enabled: !!tournamentId,
+    refetchInterval: 60_000,
   });
 }
 
@@ -28,6 +29,7 @@ export function useTournamentOutcomes(tournamentId: string | undefined) {
     queryKey: ['tournamentOutcomes', tournamentId],
     queryFn: () => getTournamentOutcomes(tournamentId!),
     enabled: !!tournamentId,
+    refetchInterval: 60_000,
   });
 }
 

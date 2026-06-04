@@ -89,6 +89,7 @@ export function useLeagueLeaderboard(leagueId: string) {
     queryKey: ['leagues', leagueId, 'leaderboard'],
     queryFn: () => getLeagueLeaderboard(leagueId),
     enabled: leagueId !== '',
+    refetchInterval: 60_000,
   });
 }
 
@@ -107,6 +108,7 @@ export function useLeagueScorePredictions(leagueId: string) {
   >({
     queryKey: ['leagues', leagueId, 'predictions'],
     enabled: leagueId !== '',
+    refetchInterval: 60_000,
     initialPageParam: { n: 2, skip: 0 },
     queryFn: ({ pageParam }) =>
       getLeagueScorePredictions(leagueId, { n: pageParam.n, skip: pageParam.skip }),
@@ -128,6 +130,7 @@ export function useLeagueGroupPredictions(leagueId: string, group: string) {
     queryKey: ['leagues', leagueId, 'group-predictions', group],
     queryFn: () => getLeagueGroupPredictions(leagueId, group),
     enabled: leagueId !== '' && group !== '',
+    refetchInterval: 60_000,
   });
 }
 
@@ -136,6 +139,7 @@ export function useLeaguePlayoffPredictions(leagueId: string) {
     queryKey: ['leagues', leagueId, 'playoff-predictions'],
     queryFn: () => getLeaguePlayoffPredictions(leagueId),
     enabled: leagueId !== '',
+    refetchInterval: 60_000,
   });
 }
 

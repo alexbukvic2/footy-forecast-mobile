@@ -1068,6 +1068,11 @@ export interface components {
             position: number;
             points: number;
             played: number;
+            won?: number;
+            drawn?: number;
+            lost?: number;
+            goals_for?: number;
+            goals_against?: number;
         };
         PlayerOutcome: {
             /** Format: uuid */
