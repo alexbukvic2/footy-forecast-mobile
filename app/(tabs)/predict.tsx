@@ -7,6 +7,8 @@ import { useFixtures, useUpsertPrediction } from '@/hooks/useFixtures';
 import { useOutrightsComplete } from '@/hooks/useOutrights';
 import { WarmTopGlow } from '@/components/WarmTopGlow';
 import { StatusBar } from 'expo-status-bar';
+import { useQueryClient } from '@tanstack/react-query';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, SectionList, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -134,6 +136,7 @@ interface FixtureCardProps {
   fixture: UserFixtureViewResponse;
   scores: Scores;
   saveError: string | null;
+  disabled: boolean;
   onChangeHome: (v: number | null) => void;
   onChangeAway: (v: number | null) => void;
 }
@@ -142,6 +145,7 @@ function FixtureCard({
   fixture,
   scores,
   saveError,
+  disabled,
   onChangeHome,
   onChangeAway,
 }: FixtureCardProps) {
@@ -170,8 +174,8 @@ function FixtureCard({
         </View>
 
         <View className="flex-row items-center gap-1.5">
-          <DialPicker value={scores.home} onChange={onChangeHome} />
-          <DialPicker value={scores.away} onChange={onChangeAway} />
+          <DialPicker value={scores.home} onChange={onChangeHome} disabled={disabled} />
+          <DialPicker value={scores.away} onChange={onChangeAway} disabled={disabled} />
         </View>
 
         <View className="flex-1 items-start pl-2.5">
@@ -207,6 +211,7 @@ function MatchesTab({ bottomPadding }: MatchesTabProps) {
 
   const [pending, setPending] = useState<Record<string, Scores>>({});
   const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
+  const [lockedFixtureIds, setLockedFixtureIds] = useState<Set<string>>(new Set());
   const submitTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const sections = useMemo(
@@ -250,13 +255,19 @@ function MatchesTab({ bottomPadding }: MatchesTabProps) {
                   });
                 },
                 onError: (err) => {
+                  const isLocked = err instanceof ApiError && err.status === 403;
                   setSaveErrors((e) => ({
                     ...e,
-                    [fixture.id]:
-                      err instanceof ApiError && err.status === 403
-                        ? 'Locked. Too close to kick-off.'
-                        : 'Failed to save, try again',
+                    [fixture.id]: isLocked ? 'Locked. Too close to kick-off.' : 'Failed to save, try again',
                   }));
+                  if (isLocked) {
+                    setPending((prev) => {
+                      const next = { ...prev };
+                      delete next[fixture.id];
+                      return next;
+                    });
+                    setLockedFixtureIds((prev) => new Set([...prev, fixture.id]));
+                  }
                 },
               },
             );
@@ -308,6 +319,7 @@ function MatchesTab({ bottomPadding }: MatchesTabProps) {
             fixture={item}
             scores={scores}
             saveError={saveErrors[item.id] ?? null}
+            disabled={lockedFixtureIds.has(item.id)}
             onChangeHome={(v) => handleChange(item, 'home', v)}
             onChangeAway={(v) => handleChange(item, 'away', v)}
           />
@@ -324,6 +336,13 @@ export default function PredictScreen() {
   const tabBarClearance = Math.max(insets.bottom, 12) + 64 + 12;
 
   const [activeTab, setActiveTab] = useState<Tab>('matches');
+
+  const queryClient = useQueryClient();
+  useFocusEffect(
+    useCallback(() => {
+      void queryClient.invalidateQueries({ queryKey: ['fixtures'] });
+    }, [queryClient]),
+  );
 
   const outrightsComplete = useOutrightsComplete();
   const { data: fixtures } = useFixtures();
