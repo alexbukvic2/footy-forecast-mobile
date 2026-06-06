@@ -13,6 +13,7 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly body?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -90,7 +91,9 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    throw new ApiError(res.status, `API error ${res.status}`);
+    let body: unknown;
+    try { body = await res.json(); } catch { /* non-JSON body */ }
+    throw new ApiError(res.status, `API error ${res.status}`, body);
   }
 
   if (res.status === 204) return undefined as T;

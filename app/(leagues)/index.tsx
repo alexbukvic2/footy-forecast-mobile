@@ -6,22 +6,6 @@ import Svg, { Path } from 'react-native-svg';
 import { Text } from '@/components/ui';
 import { WarmTopGlow } from '@/components/WarmTopGlow';
 
-function Wordmark() {
-  return (
-    <View className="flex-row items-center gap-2.5">
-      <View className="w-7 h-7 rounded-card bg-brand-500 items-center justify-center">
-        <Text className="font-display font-bold text-ink-invert text-[11px]">FF</Text>
-      </View>
-      <View>
-        <Text className="font-display font-bold text-sm tracking-tight">Footy Forecast</Text>
-        <Text className="font-mono uppercase text-ink-dim tracking-widest text-[9px]">
-          {"World Cup '26 · beta"}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 function PlusIcon() {
   return (
     <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#D86B3D" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -44,11 +28,6 @@ export default function ChooserScreen() {
     <SafeAreaView className="flex-1 bg-bg" edges={['top', 'left', 'right', 'bottom']}>
       <StatusBar style="light" />
       <WarmTopGlow />
-
-      {/* Wordmark */}
-      <View className="px-5 pt-3">
-        <Wordmark />
-      </View>
 
       {/* Body */}
       <View className="flex-1 px-6 pt-12">
