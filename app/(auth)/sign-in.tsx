@@ -7,7 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { Text } from '../../components/ui';
 import { useSession } from '../../auth/session';
@@ -18,6 +18,7 @@ import {
 } from '../../auth/config';
 import type { StoredSession } from '../../auth/storage';
 import { storePkceVerifier } from '../../auth/storage';
+import { getCurrentUser } from '../../api/users';
 
 // Required by expo-auth-session on iOS to close the browser after the redirect.
 WebBrowser.maybeCompleteAuthSession();
@@ -115,6 +116,7 @@ function Legal() {
 export default function SignInScreen() {
   const router = useRouter();
   const { signIn } = useSession();
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
   const discovery = getDiscovery();
@@ -158,7 +160,13 @@ export default function SignInScreen() {
     },
     onSuccess: async (tokens) => {
       await signIn(tokens);
-      router.replace('/(tabs)');
+      const user = await getCurrentUser();
+      queryClient.setQueryData(['currentUser'], user);
+      if (user.status === 'pending_profile') {
+        router.replace('/(auth)/complete-profile');
+      } else {
+        router.replace('/(tabs)');
+      }
     },
     onError: (err) => {
       setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
